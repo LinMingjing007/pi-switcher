@@ -10,6 +10,7 @@ It is designed for users who use proxy gateways, multiple API keys, and need qui
 - Keep `openai-codex` untouched to avoid mixing proxy keys with official Codex auth.
 - Save current Pi config as a profile.
 - Test current/profile connectivity via `/v1/models`.
+- Initialize missing Pi OpenAI provider files from the UI.
 - Tray menu quick switching.
 - Local profile storage at `~/.pi/agent/profiles.json`.
 - Automatic `.bak` backup before modifying Pi config files.
@@ -23,6 +24,20 @@ When applying a profile, Pi Switcher updates:
 - `~/.pi/agent/auth.json` → `openai.key`
 
 It does not write `openai-codex.key`.
+
+## First-Time Setup
+
+If Pi Switcher detects missing Pi OpenAI provider files, it shows an `Init` / `Initialize` action.
+
+Initialization creates only the missing minimum files:
+
+- `~/.pi/agent/settings.json`
+- `~/.pi/agent/auth.json`
+- `~/.pi/agent/router-provider/extensions/router-provider.ts`
+
+Existing files are preserved. Existing API keys are not overwritten.
+
+After initialization, add a profile with your gateway URL and API key, then click `Apply`.
 
 ## Development
 
