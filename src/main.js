@@ -5,6 +5,7 @@ const listen = tauri?.event?.listen;
 const state = {
   profiles: [],
   currentConfig: null,
+  environment: null,
   editingName: null,
   busy: false,
 };
@@ -73,7 +74,9 @@ async function refreshAll(message = "") {
   ]);
   state.profiles = profiles;
   state.currentConfig = currentConfig;
+  state.environment = await invoke("check_environment");
   renderCurrentConfig();
+  renderEnvironment();
   renderProfiles();
   await invoke("refresh_tray_menu");
   if (message) setStatus(message, "success");
@@ -117,6 +120,14 @@ function renderProfiles() {
     `;
     els.profileList.appendChild(card);
   }
+}
+
+function renderEnvironment() {
+  const environment = state.environment;
+  const ready = environment?.ready ?? false;
+  els.envPanel.hidden = ready;
+  els.envMessage.textContent = environment?.message || "无法检查 Pi 配置环境";
+  els.initProvider.hidden = ready;
 }
 
 function openDialog(profile = null) {
@@ -177,6 +188,13 @@ async function saveCurrent() {
     });
     await refreshAll(`已保存当前配置为 ${name}`);
   }, "保存当前 Pi 配置...");
+}
+
+async function initializeProvider() {
+  await withBusy(async () => {
+    state.environment = await invoke("initialize_openai_provider");
+    await refreshAll(state.environment.message);
+  }, "初始化 Pi OpenAI Provider...");
 }
 
 async function applyProfile(name) {
@@ -252,6 +270,8 @@ function bindEvents() {
   els.cancelDialog.addEventListener("click", closeDialog);
   els.profileForm.addEventListener("submit", saveProfile);
   els.saveCurrent.addEventListener("click", saveCurrent);
+  els.initProvider.addEventListener("click", initializeProvider);
+  els.initProviderInline.addEventListener("click", initializeProvider);
   els.testCurrent.addEventListener("click", testCurrentConnection);
   els.refreshCurrent.addEventListener("click", () => withBusy(() => refreshAll("已刷新当前配置"), "刷新中..."));
   els.exportProfiles.addEventListener("click", exportProfiles);
@@ -289,11 +309,15 @@ window.addEventListener("DOMContentLoaded", async () => {
     currentProfile: document.querySelector("#current-profile"),
     currentBaseUrl: document.querySelector("#current-base-url"),
     currentKey: document.querySelector("#current-key"),
+    envPanel: document.querySelector("#env-panel"),
+    envMessage: document.querySelector("#env-message"),
     profileList: document.querySelector("#profile-list"),
     profileCount: document.querySelector("#profile-count"),
     emptyState: document.querySelector("#empty-state"),
     addProfile: document.querySelector("#add-profile"),
     saveCurrent: document.querySelector("#save-current"),
+    initProvider: document.querySelector("#init-provider"),
+    initProviderInline: document.querySelector("#init-provider-inline"),
     testCurrent: document.querySelector("#test-current"),
     refreshCurrent: document.querySelector("#refresh-current"),
     testPanel: document.querySelector("#test-panel"),

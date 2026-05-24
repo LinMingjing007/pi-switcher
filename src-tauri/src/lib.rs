@@ -51,6 +51,13 @@ struct ConnectionTestResult {
     message: String,
 }
 
+#[derive(Serialize)]
+struct EnvironmentStatus {
+    ready: bool,
+    message: String,
+    file_statuses: Vec<FileStatus>,
+}
+
 #[derive(Serialize, Deserialize)]
 struct StoredProfiles {
     profiles: Vec<Profile>,
@@ -86,6 +93,20 @@ fn router_path() -> Result<PathBuf, String> {
 
 fn auth_path() -> Result<PathBuf, String> {
     Ok(pi_dir()?.join("auth.json"))
+}
+
+fn router_template(base_url: &str) -> String {
+    format!(
+        r#"import type {{ ExtensionAPI }} from "@earendil-works/pi-coding-agent";
+
+export default function (pi: ExtensionAPI) {{
+  pi.registerProvider("openai", {{
+    baseUrl: process.env.PI_OPENAI_BASE_URL ?? "{base_url}",
+    api: "openai-completions",
+  }});
+}}
+"#
+    )
 }
 
 fn read_json_file(path: &Path, label: &str) -> Result<serde_json::Value, String> {
@@ -203,6 +224,33 @@ fn file_status(label: &str, path: &Path) -> FileStatus {
     }
 }
 
+fn environment_status() -> Result<EnvironmentStatus, String> {
+    let settings_path = settings_path()?;
+    let router_path = router_path()?;
+    let auth_path = auth_path()?;
+    let file_statuses = vec![
+        file_status("settings.json", &settings_path),
+        file_status("router-provider.ts", &router_path),
+        file_status("auth.json", &auth_path),
+    ];
+    let missing: Vec<String> = file_statuses
+        .iter()
+        .filter(|status| !status.exists)
+        .map(|status| status.label.clone())
+        .collect();
+    let ready = missing.is_empty();
+    let message = if ready {
+        "Pi OpenAI Provider 配置已就绪".to_string()
+    } else {
+        format!("缺少配置：{}", missing.join(", "))
+    };
+    Ok(EnvironmentStatus {
+        ready,
+        message,
+        file_statuses,
+    })
+}
+
 fn backup_file(path: &Path, label: &str) -> Result<(), String> {
     let backup_path = path.with_extension(format!(
         "{}.bak",
@@ -229,8 +277,18 @@ fn current_epoch_seconds() -> Result<u64, String> {
 }
 
 fn read_current_pair() -> Result<(String, String), String> {
-    let settings = read_json_file(&settings_path()?, "settings.json")?;
-    let auth = read_json_file(&auth_path()?, "auth.json")?;
+    let settings_path = settings_path()?;
+    let auth_path = auth_path()?;
+    let settings = if settings_path.exists() {
+        read_json_file(&settings_path, "settings.json")?
+    } else {
+        serde_json::json!({})
+    };
+    let auth = if auth_path.exists() {
+        read_json_file(&auth_path, "auth.json")?
+    } else {
+        serde_json::json!({})
+    };
     Ok((
         settings["openaiBaseUrl"]
             .as_str()
@@ -238,6 +296,73 @@ fn read_current_pair() -> Result<(String, String), String> {
             .to_string(),
         auth["openai"]["key"].as_str().unwrap_or_default().to_string(),
     ))
+}
+
+fn init_openai_provider_config() -> Result<EnvironmentStatus, String> {
+    let pi_dir = pi_dir()?;
+    fs::create_dir_all(&pi_dir)
+        .map_err(|err| format!("创建 Pi 配置目录失败：{} ({})", err, pi_dir.display()))?;
+
+    let settings_path = settings_path()?;
+    let auth_path = auth_path()?;
+    let router_path = router_path()?;
+    let router_dir = router_path
+        .parent()
+        .ok_or_else(|| "无法定位 router-provider 目录".to_string())?;
+    fs::create_dir_all(router_dir).map_err(|err| {
+        format!(
+            "创建 router-provider 目录失败：{} ({})",
+            err,
+            router_dir.display()
+        )
+    })?;
+
+    let mut settings = if settings_path.exists() {
+        read_json_file(&settings_path, "settings.json")?
+    } else {
+        serde_json::json!({})
+    };
+    if !settings.is_object() {
+        settings = serde_json::json!({});
+    }
+    if settings["openaiBaseUrl"].as_str().unwrap_or_default().is_empty() {
+        settings["openaiBaseUrl"] = serde_json::Value::String("https://ai.router.team/v1".to_string());
+    }
+    if settings["defaultProvider"].as_str().unwrap_or_default().is_empty() {
+        settings["defaultProvider"] = serde_json::Value::String("openai".to_string());
+    }
+    write_json_file(&settings_path, &settings, "settings.json")?;
+
+    let mut auth = if auth_path.exists() {
+        read_json_file(&auth_path, "auth.json")?
+    } else {
+        serde_json::json!({})
+    };
+    if !auth.is_object() {
+        auth = serde_json::json!({});
+    }
+    if auth["openai"]["key"].as_str().unwrap_or_default().is_empty() {
+        auth["openai"] = serde_json::json!({
+            "type": "api_key",
+            "key": ""
+        });
+    }
+    write_json_file(&auth_path, &auth, "auth.json")?;
+
+    if !router_path.exists() {
+        let base_url = settings["openaiBaseUrl"]
+            .as_str()
+            .unwrap_or("https://ai.router.team/v1");
+        fs::write(&router_path, router_template(base_url)).map_err(|err| {
+            format!(
+                "写入 router-provider.ts 失败：{} ({})",
+                err,
+                router_path.display()
+            )
+        })?;
+    }
+
+    environment_status()
 }
 
 fn find_current_profile(profiles: &[Profile], base_url: &str, api_key: &str) -> Option<String> {
@@ -513,6 +638,18 @@ fn current_config() -> Result<CurrentConfig, String> {
 }
 
 #[command]
+fn check_environment() -> Result<EnvironmentStatus, String> {
+    environment_status()
+}
+
+#[command]
+fn initialize_openai_provider(app: AppHandle) -> Result<EnvironmentStatus, String> {
+    let status = init_openai_provider_config()?;
+    let _ = refresh_tray(&app);
+    Ok(status)
+}
+
+#[command]
 fn save_profile(app: AppHandle, profile: Profile) -> Result<Vec<Profile>, String> {
     validate_profile(&profile)?;
     let mut profiles = read_profiles()?;
@@ -626,6 +763,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             list_profiles,
             current_config,
+            check_environment,
+            initialize_openai_provider,
             save_profile,
             delete_profile,
             export_profiles,
