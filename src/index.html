@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pi Switcher</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div>
+          <h1>Pi Switcher</h1>
+          <p class="subtitle">一键切换 Pi 中转站</p>
+        </div>
+        <div class="top-actions">
+          <button id="refresh-current" class="ghost">Refresh</button>
+          <button id="add-profile">Add Profile</button>
+        </div>
+      </header>
+
+      <section class="status-panel" aria-label="当前 Pi 配置">
+        <div class="status-main">
+          <div class="status-indicator" id="current-dot"></div>
+          <div>
+            <div class="status-title" id="current-profile">读取中...</div>
+            <div class="status-subtitle" id="current-base-url">读取当前网关</div>
+            <div class="status-key" id="current-key">读取 Key...</div>
+          </div>
+        </div>
+        <div class="status-actions">
+          <button id="test-current">Test</button>
+          <button id="save-current" class="ghost">Save Current</button>
+        </div>
+      </section>
+
+      <section class="content-card">
+        <div class="section-head">
+          <div>
+            <h2>Profiles</h2>
+            <p id="profile-count">0 profiles</p>
+          </div>
+        </div>
+        <div id="profile-list" class="profile-list" aria-live="polite"></div>
+        <div id="empty-state" class="empty-state" hidden>
+          <strong>还没有 profile</strong>
+          <span>点击 Add Profile，保存你的中转站地址和 API Key。</span>
+        </div>
+      </section>
+
+      <section id="test-panel" class="test-panel" hidden>
+        <div class="section-head compact">
+          <div>
+            <h2>Test Result</h2>
+            <p id="test-target">等待测试</p>
+          </div>
+          <span id="test-badge" class="test-badge">Idle</span>
+        </div>
+        <div class="test-grid">
+          <div class="metric">
+            <span>Status</span>
+            <strong id="test-status">-</strong>
+          </div>
+          <div class="metric">
+            <span>Latency</span>
+            <strong id="test-latency">-</strong>
+          </div>
+          <div class="metric">
+            <span>Models</span>
+            <strong id="test-models">-</strong>
+          </div>
+        </div>
+        <div id="test-message" class="test-message"></div>
+      </section>
+
+      <details class="advanced">
+        <summary>Advanced · Import / Export</summary>
+        <div class="advanced-body">
+          <textarea id="import-export-text" spellcheck="false" placeholder='{"profiles":[]}'></textarea>
+          <div class="toolbar">
+            <button id="export-profiles" class="ghost">Export JSON</button>
+            <button id="import-profiles" class="ghost">Import JSON</button>
+          </div>
+        </div>
+      </details>
+
+      <footer class="footer"><span id="status">准备就绪</span></footer>
+    </main>
+
+    <div id="profile-dialog" class="dialog-backdrop" hidden>
+      <form class="dialog" id="profile-form">
+        <div class="dialog-head">
+          <div>
+            <div class="eyebrow">Profile</div>
+            <h2 id="dialog-title">Add Profile</h2>
+          </div>
+          <button type="button" id="close-dialog" class="icon-button" aria-label="关闭">×</button>
+        </div>
+        <label>
+          Name
+          <input id="profile-name" autocomplete="off" placeholder="gateway-lkx" />
+        </label>
+        <label>
+          Base URL
+          <input id="profile-base-url" autocomplete="off" placeholder="https://gateway.l-kx.cn/v1" />
+        </label>
+        <label>
+          API Key
+          <div class="key-row">
+            <input id="profile-api-key" type="password" autocomplete="off" placeholder="sk-..." />
+            <button type="button" id="toggle-key" class="ghost">Show</button>
+          </div>
+        </label>
+        <div class="dialog-actions">
+          <button type="button" id="cancel-dialog" class="ghost">Cancel</button>
+          <button type="submit" id="save-profile">Save Profile</button>
+        </div>
+      </form>
+    </div>
+
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
